@@ -3956,138 +3956,130 @@ function filterLguByProvince() {
     let prov = document.getElementById("provinceSelect").value;
     let lguSelect = document.getElementById("lguSelect");
     lguSelect.innerHTML = '<option value="">-- Select LGU --</option>';
+    
     if (!prov) {
         lguSelect.disabled = true;
         return;
     }
     
-    // Comprehensive LGU data for Region VI
-    const lguData = {
-        "Negros Occidental": [
-            "City of Bacolod ", "City of Bago", "Binalbagan", "City of Cadiz", "Calatrava", "Candoni", "Kalibo", "Cauayan", "Enrique B. Magalona", 
-            "City of Escalante", "City of Himamaylan", "Hinigaran", "Hinoba-an", "Ilog", "Isabela", "City of Kabankalan", "City of La Carlota","La Castellana","Manapla","Moises Padilla","Murcia",
-        	"Pontevedra","Pulupandan","City of Sagay","City of San Carlos","San Enrique","City of Silay","City of Sipalay","City of Talisay"
-			,"Toboso","Valladolid","City of Victorias","Salvador Benedicto"
-		],
-        "Negros Oriental": [
-            "Amlan", "Ayungon", "Bacong", "City of Bais", "Basay", "City of Bayawan", "Bindoy", "City of Canlaon", 
-            "Dauin", "City of Dumaguete", "City of Guihulngan", "Jimalalud", "La Libertad", "Mabinay", "Manjuyod", 
-            "Pamplona", "San Jose", "Santa Catalina","Siaton","Sibulan","City of Tanjay","Tayasan","Valencia"
-			,"Vallehermoso","Zamboanguita"
-        ],
-        "Siquijor": [
-            "Enrique Villanueva", "Larena", "Lazi", "Maria", "San Juan", "Siquijor"
-        ]
-    };
+    // Filter clupRecords by the selected province
+    const filteredRecords = clupRecords.filter(record => {
+        const recordProvince = record.Province || record.province;
+        return recordProvince && recordProvince.toLowerCase() === prov.toLowerCase();
+    });
     
-    let lgus = lguData[prov] || [];
-    if (lgus.length === 0) {
+    if (filteredRecords.length === 0) {
         let opt = document.createElement("option");
         opt.value = "";
-        opt.textContent = "-- No LGUs found --";
+        opt.textContent = "-- No CLUP records found --";
         lguSelect.appendChild(opt);
         lguSelect.disabled = true;
         return;
     }
     
-    lgus.forEach(name => {
+    // Group by LGU name to avoid duplicates
+    const lguMap = new Map();
+    filteredRecords.forEach(record => {
+        const lguName = record.LGU || record.lgu;
+        if (lguName) {
+            // Store the first record for each LGU
+            if (!lguMap.has(lguName)) {
+                lguMap.set(lguName, record);
+            }
+        }
+    });
+    
+    // Sort LGUs alphabetically
+    const sortedLGUs = Array.from(lguMap.keys()).sort();
+    
+    sortedLGUs.forEach(name => {
         let opt = document.createElement("option");
         opt.value = name;
         opt.textContent = name;
-        // Add mock data for CLUP fields
-        opt.dataset.record = JSON.stringify({
-            LGU: name,
-            Province: prov,
-            Approved_By: "Sangguniang Panlalawigan",
-            Latest_Plan_Res: "SP-2024-001",
-            Latest_Date_of_Approval: "2024-01-15"
-        });
+        
+        // Store the actual CLUP record data
+        const record = lguMap.get(name);
+        opt.dataset.record = JSON.stringify(record);
         lguSelect.appendChild(opt);
     });
+    
     lguSelect.disabled = false;
 }
-        function fillFromCLUP() {
-            let sel = document.getElementById("lguSelect");
-            let opt = sel.options[sel.selectedIndex];
-            if (!opt?.dataset?.record) return;
-            let plan = JSON.parse(opt.dataset.record);
+       function fillFromCLUP() {
+    let sel = document.getElementById("lguSelect");
+    let opt = sel.options[sel.selectedIndex];
+    if (!opt?.dataset?.record) {
+        console.warn("No record data found for selected LGU");
+        return;
+    }
+    
+    let plan = JSON.parse(opt.dataset.record);
+    console.log("CLUP Record loaded:", plan);
 
-            console.log("Full CLUP Record:", plan);
-            console.log("All keys in plan:", Object.keys(plan));
+    // Set basic fields
+    document.getElementById("city").value = plan.LGU || plan.lgu || "";
+    document.getElementById("province").value = plan.Province || plan.province || "";
+    document.getElementById("approvedBy").value = plan.Approved_By || plan.approved_by || "Sangguniang Panlalawigan";
+    
+    // Try multiple possible field names for resolution number
+    let resNo = plan.Latest_Plan_Res || plan.latest_plan_res || plan.Resolution || plan.resolution || "";
+    document.getElementById("circularNo").value = resNo;
 
-            document.getElementById("city").value = plan.LGU || plan.lgu || "";
-            document.getElementById("province").value = plan.Province || plan.province || "";
-            document.getElementById("approvedBy").value =
-                plan.Approved_By || plan.approved_by || "Sangguniang Panlalawigan";
-            document.getElementById("circularNo").value = plan.Latest_Plan_Res || plan.latest_plan_res || "";
+    // Try multiple possible field names for approval date
+    let appDate = "";
+    const possibleDateFields = [
+        "Latest_Date_of_Approval", "latest_date_of_approval", 
+        "approvalDate", "Approval_Date", "Date_of_Approval",
+        "date_approved", "approved_date", "ApprovalDate",
+        "DateApproved", "LatestDateOfApproval"
+    ];
 
-            // IMPROVED DATE PARSING - Try multiple possible field names
-            let appDate = "";
+    for (let field of possibleDateFields) {
+        if (plan[field] && plan[field] !== "") {
+            appDate = plan[field];
+            console.log(`Found date in field '${field}': ${appDate}`);
+            break;
+        }
+    }
 
-            // Check all possible date fields from the CLUP record
-            const possibleDateFields = [
-                "Latest_Date_of_Approval",
-                "approvalDate",
-                "Approval_Date",
-                "Date_of_Approval",
-                "date_approved",
-                "approved_date",
-                "ApprovalDate",
-                "DateApproved",
-                "latest_date_of_approval",
-            ];
-
-            for (let field of possibleDateFields) {
-                if (plan[field] && plan[field] !== "") {
-                    appDate = plan[field];
-                    console.log(`Found date in field '${field}': ${appDate}`);
+    // Case-insensitive search fallback
+    if (!appDate) {
+        for (let key in plan) {
+            if (key.toLowerCase().includes("date") && key.toLowerCase().includes("approv")) {
+                if (plan[key] && plan[key] !== "") {
+                    appDate = plan[key];
+                    console.log(`Found date in case-insensitive field '${key}': ${appDate}`);
                     break;
                 }
             }
-
-            // If still empty, try case-insensitive search
-            if (!appDate) {
-                for (let key in plan) {
-                    if (key.toLowerCase().includes("date") && key.toLowerCase().includes("approv")) {
-                        if (plan[key] && plan[key] !== "") {
-                            appDate = plan[key];
-                            console.log(`Found date in case-insensitive field '${key}': ${appDate}`);
-                            break;
-                        }
-                    }
-                }
-            }
-
-            // Format the date if found
-            if (appDate) {
-                // Ensure date is in YYYY-MM-DD format for input[type="date"]
-                let formattedDate = appDate;
-                if (appDate.match(/^\d{4}-\d{2}-\d{2}$/)) {
-                    formattedDate = appDate;
-                } else {
-                    try {
-                        let d = new Date(appDate);
-                        if (!isNaN(d.getTime())) {
-                            let year = d.getFullYear();
-                            let month = String(d.getMonth() + 1).padStart(2, "0");
-                            let day = String(d.getDate()).padStart(2, "0");
-                            formattedDate = `${year}-${month}-${day}`;
-                        }
-                    } catch (e) {
-                        console.warn("Could not parse date:", appDate);
-                    }
-                }
-                document.getElementById("approvalDate").value = formattedDate;
-                console.log("Set approvalDate to:", formattedDate);
-            } else {
-                console.warn("No approval date found in CLUP record");
-                document.getElementById("approvalDate").value = "";
-            }
-
-            console.log("Final approvalDate value:", document.getElementById("approvalDate").value);
-
-            checkIloiloCityConditional();
         }
+    }
+
+    // Format the date
+    if (appDate) {
+        let formattedDate = appDate;
+        if (!appDate.match(/^\d{4}-\d{2}-\d{2}$/)) {
+            try {
+                let d = new Date(appDate);
+                if (!isNaN(d.getTime())) {
+                    let year = d.getFullYear();
+                    let month = String(d.getMonth() + 1).padStart(2, "0");
+                    let day = String(d.getDate()).padStart(2, "0");
+                    formattedDate = `${year}-${month}-${day}`;
+                }
+            } catch (e) {
+                console.warn("Could not parse date:", appDate);
+            }
+        }
+        document.getElementById("approvalDate").value = formattedDate;
+        console.log("Set approvalDate to:", formattedDate);
+    } else {
+        console.warn("No approval date found in CLUP record");
+        document.getElementById("approvalDate").value = "";
+    }
+
+    checkIloiloCityConditional();
+}
         function checkIloiloCityConditional() {
     let city = document.getElementById("city").value.toLowerCase();
     let isIloiloCity = city === "iloilo city" || city.includes("iloilo city");
